@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>聊天室</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: #f0f4ff;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* 昵称输入弹窗 */
+  .overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.45);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 100;
+  }
+  .overlay.hidden { display: none; }
+
+  .nickname-modal {
+    background: #fff;
+    border-radius: 16px;
+    padding: 32px 24px 24px;
+    width: 320px;
+    text-align: center;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.12);
+  }
+  .nickname-modal h2 {
+    font-size: 20px;
+    color: #1a73e8;
+    margin-bottom: 4px;
+  }
+  .nickname-modal p {
+    font-size: 13px;
+    color: #888;
+    margin-bottom: 20px;
+  }
+  .nickname-modal input {
+    width: 100%;
+    padding: 12px 14px;
+    border: 2px solid #e0e5f0;
+    border-radius: 10px;
+    font-size: 15px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .nickname-modal input:focus {
+    border-color: #1a73e8;
+  }
+  .nickname-modal button {
+    margin-top: 16px;
+    width: 100%;
+    padding: 12px;
+    background: #1a73e8;
+    color: #fff;
+    border: none;
+    border-radius: 10px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .nickname-modal button:hover { background: #1557b0; }
+  .nickname-modal button:disabled {
+    background: #a0c4f6;
+    cursor: not-allowed;
+  }
+  .nickname-error {
+    color: #e53935;
+    font-size: 12px;
+    margin-top: 8px;
+    display: none;
+  }
+
+  /* 聊天室容器 */
+  .chat-container {
+    width: 390px;
+    max-width: 100vw;
+    height: 100vh;
+    max-height: 740px;
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+    border-radius: 0;
+    overflow: hidden;
+    box-shadow: 0 2px 16px rgba(0,0,0,0.08);
+  }
+
+  @media (min-width: 420px) {
+    .chat-container {
+      border-radius: 12px;
+      height: 92vh;
+      margin: 0 8px;
+    }
+  }
+
+  /* 顶栏 */
+  .top-bar {
+    background: linear-gradient(135deg, #1a73e8, #4285f4);
+    color: #fff;
+    padding: 14px 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  .top-bar .title {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+  }
+  .top-bar .right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .top-bar .online-count {
+    font-size: 13px;
+    background: rgba(255,255,255,0.2);
+    padding: 4px 10px;
+    border-radius: 20px;
+  }
+  .top-bar .online-dot {
+    display: inline-block;
+    width: 7px; height: 7px;
+    background: #4cff4c;
+    border-radius: 50%;
+    margin-right: 4px;
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0%,100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+  .top-bar .export-btn {
+    background: rgba(255,255,255,0.15);
+    border: 1px solid rgba(255,255,255,0.3);
+    color: #fff;
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .top-bar .export-btn:hover {
+    background: rgba(255,255,255,0.3);
+  }
+
+  /* 消息区域 */
+  .messages-area {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px 16px;
+    background: #f7f9fd;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .messages-area::-webkit-scrollbar { width: 4px; }
+  .messages-area::-webkit-scrollbar-thumb {
+    background: #c8d6e5;
+    border-radius: 2px;
+  }
+
+  /* 系统消息 */
+  .system-msg {
+    text-align: center;
+    font-size: 12px;
+    color: #999;
+    padding: 4px 0;
+  }
+
+  /* 消息行 */
+  .msg-row {
+    display: flex;
+    flex-direction: column;
+  }
+  .msg-row.self { align-items: flex-end; }
+  .msg-row.other { align-items: flex-start; }
+
+  .msg-nickname {
+    font-size: 11px;
+    color: #888;
+    margin-bottom: 3px;
+    padding: 0 4px;
+  }
+
+  .msg-bubble {
+    max-width: 78%;
+    padding: 9px 13px;
+    border-radius: 14px;
+    font-size: 14px;
+    line-height: 1.5;
+    word-break: break-word;
+    position: relative;
+  }
+  .msg-row.self .msg-bubble {
+    background: linear-gradient(135deg, #1a73e8, #4a90f5);
+    color: #fff;
+    border-bottom-right-radius: 4px;
+  }
+  .msg-row.other .msg-bubble {
+    background: #fff;
+    color: #333;
+    border-bottom-left-radius: 4px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+  }
+
+  .msg-time {
+    font-size: 10px;
+    color: #aaa;
+    margin-top: 3px;
+    padding: 0 4px;
+  }
+  .msg-row.self .msg-time { text-align: right; }
+
+  /* 底部输入栏 */
+  .input-bar {
+    display: flex;
+    padding: 10px 14px;
+    background: #fff;
+    border-top: 1px solid #ecf0f5;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .input-bar input {
+    flex: 1;
+    padding: 10px 14px;
+    border: 2px solid #e8ecf2;
+    border-radius: 22px;
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.2s;
+    background: #f7f9fd;
+  }
+  .input-bar input:focus {
+    border-color: #1a73e8;
+  }
+  .input-bar button {
+    background: #1a73e8;
+    color: #fff;
+    border: none;
+    padding: 0 18px;
+    border-radius: 22px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.2s;
+  }
+  .input-bar button:hover { background: #1557b0; }
+  .input-bar button:disabled {
+    background: #a0c4f6;
+    cursor: not-allowed;
+  }
+
+  /* 连接状态提示 */
+  .conn-status {
+    text-align: center;
+    font-size: 11px;
+    color: #cc9a00;
+    padding: 6px;
+    background: #fff9e6;
+    flex-shrink: 0;
+    display: none;
+  }
+  .conn-status.show { display: block; }
+
+  /* 正在输入 */
+  .typing-indicator {
+    font-size: 12px;
+    color: #999;
+    padding: 2px 4px;
+  }
+</style>
+</head>
+<body>
+
+<!-- 昵称弹窗 -->
+<div class="overlay" id="nicknameOverlay">
+  <div class="nickname-modal">
+    <h2>加入聊天室</h2>
+    <p>请输入你的昵称</p>
+    <input id="nicknameInput" type="text" placeholder="起个好听的名字吧" maxlength="16" autocomplete="off">
+    <div class="nickname-error" id="nicknameError">昵称不能为空</div>
+    <button id="joinBtn">进入聊天室</button>
+  </div>
+</div>
+
+<!-- 聊天室主体 -->
+<div class="chat-container">
+  <!-- 顶栏 -->
+  <div class="top-bar">
+    <span class="title">聊天室</span>
+    <div class="right">
+      <button class="export-btn" id="exportBtn" title="导出聊天记录">导出</button>
+      <span class="online-count">
+        <span class="online-dot"></span>
+        <span id="onlineCount">0</span> 人在线
+      </span>
+    </div>
+  </div>
+
+  <!-- 连接状态 -->
+  <div class="conn-status" id="connStatus">正在连接服务器...</div>
+
+  <!-- 消息滚动区 -->
+  <div class="messages-area" id="messagesArea"></div>
+
+  <!-- 底部输入栏 -->
+  <div class="input-bar">
+    <input id="msgInput" type="text" placeholder="输入消息..." maxlength="500" disabled>
+    <button id="sendBtn" disabled>发送</button>
+  </div>
+</div>
+
+<script>
+(function() {
+  // ===== 状态 =====
+  let nickname = '';
+  let ws = null;
+  let connected = false;
+
+  // ===== DOM 元素 =====
+  const nicknameOverlay = document.getElementById('nicknameOverlay');
+  const nicknameInput = document.getElementById('nicknameInput');
+  const nicknameError = document.getElementById('nicknameError');
+  const joinBtn = document.getElementById('joinBtn');
+  const messagesArea = document.getElementById('messagesArea');
+  const msgInput = document.getElementById('msgInput');
+  const sendBtn = document.getElementById('sendBtn');
+  const onlineCountEl = document.getElementById('onlineCount');
+  const connStatus = document.getElementById('connStatus');
+  const exportBtn = document.getElementById('exportBtn');
+
+  // ===== WebSocket 连接 =====
+  function connect() {
+    const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const wsUrl = protocol + '//' + location.host;
+    ws = new WebSocket(wsUrl);
+
+    ws.onopen = () => {
+      connected = true;
+      hideConnStatus();
+      // 发送加入请求
+      ws.send(JSON.stringify({ type: 'join', nickname }));
+      // 启用输入
+      msgInput.disabled = false;
+      sendBtn.disabled = false;
+      msgInput.focus();
+    };
+
+    ws.onmessage = (e) => {
+      try {
+        const data = JSON.parse(e.data);
+
+        if (data.type === 'history') {
+          // 渲染历史消息
+          data.messages.forEach(msg => appendMessage(msg, false));
+          scrollToBottom();
+        } else if (data.type === 'message') {
+          appendMessage(data.message, true);
+        } else if (data.type === 'online') {
+          onlineCountEl.textContent = data.count;
+        }
+      } catch (err) {
+        console.error('消息解析失败:', err);
+      }
+    };
+
+    ws.onclose = () => {
+      connected = false;
+      showConnStatus('连接已断开，3 秒后自动重连...');
+      msgInput.disabled = true;
+      sendBtn.disabled = true;
+      setTimeout(connect, 3000);
+    };
+
+    ws.onerror = () => {
+      // onclose 会被自动调用，不需要重复处理
+    };
+  }
+
+  // ===== 渲染消息 =====
+  function appendMessage(msg, scroll) {
+    const time = new Date(msg.time);
+    const timeStr = time.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+
+    // 系统消息
+    if (msg.type === 'system') {
+      const div = document.createElement('div');
+      div.className = 'system-msg';
+      div.textContent = msg.text;
+      messagesArea.appendChild(div);
+    } else {
+      // 聊天消息
+      const isSelf = msg.nickname === nickname;
+      const row = document.createElement('div');
+      row.className = 'msg-row ' + (isSelf ? 'self' : 'other');
+
+      // 非自己消息显示昵称
+      if (!isSelf) {
+        const nickEl = document.createElement('div');
+        nickEl.className = 'msg-nickname';
+        nickEl.textContent = msg.nickname;
+        row.appendChild(nickEl);
+      }
+
+      const bubble = document.createElement('div');
+      bubble.className = 'msg-bubble';
+      bubble.textContent = msg.text;
+      row.appendChild(bubble);
+
+      const timeEl = document.createElement('div');
+      timeEl.className = 'msg-time';
+      timeEl.textContent = timeStr;
+      row.appendChild(timeEl);
+
+      messagesArea.appendChild(row);
+    }
+
+    if (scroll) scrollToBottom();
+  }
+
+  function scrollToBottom() {
+    messagesArea.scrollTop = messagesArea.scrollHeight;
+  }
+
+  // ===== 发送消息 =====
+  function sendMessage() {
+    const text = msgInput.value.trim();
+    if (!text || !connected) return;
+
+    ws.send(JSON.stringify({ type: 'message', text }));
+    msgInput.value = '';
+    msgInput.focus();
+  }
+
+  // ===== 连接状态提示 =====
+  function showConnStatus(text) {
+    connStatus.textContent = text;
+    connStatus.classList.add('show');
+  }
+  function hideConnStatus() {
+    connStatus.classList.remove('show');
+  }
+
+  // ===== 导出 =====
+  function exportHistory() {
+    window.open('/api/export', '_blank');
+  }
+
+  // ===== 加入聊天室 =====
+  function joinChat() {
+    const name = nicknameInput.value.trim();
+    if (!name) {
+      nicknameError.style.display = 'block';
+      nicknameInput.focus();
+      return;
+    }
+    nicknameError.style.display = 'none';
+    nickname = name;
+    nicknameOverlay.classList.add('hidden');
+
+    showConnStatus('正在连接服务器...');
+    connect();
+  }
+
+  // ===== 事件监听 =====
+  joinBtn.addEventListener('click', joinChat);
+  nicknameInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') joinChat();
+  });
+  nicknameInput.addEventListener('input', () => {
+    nicknameError.style.display = 'none';
+  });
+
+  sendBtn.addEventListener('click', sendMessage);
+  msgInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') sendMessage();
+  });
+
+  exportBtn.addEventListener('click', exportHistory);
+
+  // 初始焦点
+  nicknameInput.focus();
+})();
+</script>
+
+</body>
+</html>

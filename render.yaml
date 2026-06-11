@@ -1,0 +1,8 @@
+# Render 蓝图配置 — 一键部署
+services:
+  - type: web
+    name: simple-chatroom
+    env: node
+    buildCommand: npm install
+    startCommand: node server.js
+    plan: free
